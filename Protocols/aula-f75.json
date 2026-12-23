@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "json.aula.f75",
+  "displayName": "狼蛛键盘 (JSON Pack)",
+  "category": "keyboard",
+  "mode": "singleQuery",
+  "match": {
+    "vids": ["0x3554"],
+    "pids": ["0xFA09"],
+    "anyPID": false,
+    "usagePage": "0xFF02",
+    "usage": "0x0002",
+    "shapes": [
+      { "reportID": "0x13", "type": "input", "payloadLength": 19 },
+      { "reportID": "0x13", "type": "output", "payloadLength": 19 }
+    ]
+  },
+  "transport": {
+    "reportID": "0x13",
+    "allowedInputReports": ["0x13"],
+    "queryHex": "4a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5d",
+    "queryLength": 19,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [19],
+    "headerEquals": [
+      { "offset": 0, "mask": "0x7F", "value": "0x4A" },
+      { "offset": 1, "value": "0x01" },
+      { "offset": 2, "value": "0x00" },
+      { "offset": 3, "value": "0x02" },
+      { "offset": 5, "value": "0x01" }
+    ],
+    "checksum": {
+      "kind": "sumByteAt",
+      "scope": "afterStrip",
+      "start": 0,
+      "end": 18,
+      "targetOffset": 18,
+      "seed": "reportID"
+    },
+    "percent": {
+      "offset": 4,
+      "validRange": [1, 100]
+    }
+  },
+  "fixtures": [
+    {
+      "name": "wireless-85-no-report-id",
+      "reportID": "0x13",
+      "hex": "4a 01 00 02 55 01 00 00 00 00 00 00 00 00 00 00 00 00 b6",
+      "expectValid": true,
+      "expectedPercent": 85
+    },
+    {
+      "name": "wireless-42-with-report-id",
+      "reportID": "0x13",
+      "hex": "13 4a 01 00 02 2a 01 00 00 00 00 00 00 00 00 00 00 00 00 8b",
+      "expectValid": true,
+      "expectedPercent": 42
+    },
+    {
+      "name": "live-wireless-100-with-report-id",
+      "reportID": "0x13",
+      "hex": "13 4a 01 00 02 64 01 00 00 00 00 00 00 00 00 00 00 00 00 c5",
+      "expectValid": true,
+      "expectedPercent": 100
+    },
+    {
+      "name": "invalid-checksum",
+      "reportID": "0x13",
+      "hex": "4a 01 00 02 55 01 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor AulaF75 reference (cable mode stays in Tier-1 Swift built-in)"
+  }
+}

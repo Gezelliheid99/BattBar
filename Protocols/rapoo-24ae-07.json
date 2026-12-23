@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "json.rapoo.passive07",
+  "displayName": "雷柏鼠标 (JSON Pack)",
+  "category": "mouse",
+  "mode": "passiveInput",
+  "match": {
+    "vids": [
+      "0x24AE"
+    ],
+    "anyPID": true,
+    "shapes": [
+      {
+        "reportID": "0x07",
+        "type": "input",
+        "payloadLength": 18
+      },
+      {
+        "reportID": "0x07",
+        "type": "output",
+        "payloadLength": 18
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x07",
+    "allowedInputReports": [
+      "0x07"
+    ],
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      18
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "mask": "0xF0",
+        "value": "0x20"
+      }
+    ],
+    "percent": {
+      "offset": 7,
+      "validRange": [
+        2,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 6,
+      "mask": "0x02"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "real-captured-19b-48pct",
+      "reportID": "0x07",
+      "hex": "07 20 03 40 06 40 06 01 30 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": true,
+      "expectedPercent": 48,
+      "expectedCharging": false
+    },
+    {
+      "name": "real-captured-18b-stripped-48pct",
+      "reportID": "0x07",
+      "hex": "20 03 40 06 40 06 01 30 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": true,
+      "expectedPercent": 48,
+      "expectedCharging": false
+    },
+    {
+      "name": "charging-flag-set-48pct",
+      "reportID": "0x07",
+      "hex": "20 03 40 06 40 06 02 30 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": true,
+      "expectedPercent": 48,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-percent-zero",
+      "reportID": "0x07",
+      "hex": "20 03 40 06 40 06 01 00 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-percent-one",
+      "reportID": "0x07",
+      "hex": "20 03 40 06 40 06 01 01 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-invalid-header-nibble",
+      "reportID": "0x07",
+      "hex": "10 03 40 06 40 06 01 30 00 02 02 00 00 00 00 d9 01 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "Real passive capture from usb:24ae:1417 if1 (Report 0x07, 18B payload) + BatteryHub rapoo.js",
+    "notes": "Feature report 0x2B is NEVER read (drops link on Rapoo receivers). Instant wake poke 0x06 A5 A3 and cable link 0x10 live in Tier-1 builtin.rapoo.passive07."
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "id": "json.razer.keyboard-mini",
+  "displayName": "Razer HyperSpeed Mini Keyboard",
+  "category": "keyboard",
+  "mode": "featureQuery",
+  "match": {
+    "vids": [
+      "0x1532"
+    ],
+    "pids": [
+      "0x0271",
+      "0x02BA"
+    ],
+    "interfaceNumber": 3
+  },
+  "transport": {
+    "reportID": "0x00",
+    "queryHex": "00 9f 00 00 00 02 07 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 85 00",
+    "queryLength": 90,
+    "featureDelayMs": 60,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "never",
+    "expectedPayloadLengths": [
+      90
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x02"
+      },
+      {
+        "offset": 1,
+        "value": "0x9F"
+      },
+      {
+        "offset": 2,
+        "value": "0x00"
+      },
+      {
+        "offset": 3,
+        "value": "0x00"
+      },
+      {
+        "offset": 4,
+        "value": "0x00"
+      },
+      {
+        "offset": 5,
+        "value": "0x02"
+      },
+      {
+        "offset": 6,
+        "value": "0x07"
+      },
+      {
+        "offset": 7,
+        "value": "0x80"
+      }
+    ],
+    "checksum": {
+      "kind": "xorByteAt",
+      "scope": "afterStrip",
+      "start": 2,
+      "end": 88,
+      "targetOffset": 88
+    },
+    "percent": {
+      "offset": 9,
+      "validRange": [
+        0,
+        255
+      ],
+      "multiply": 100,
+      "divide": 255
+    }
+  },
+  "fixtures": [
+    {
+      "name": "raw-ab-is-67pct",
+      "reportID": "0x00",
+      "hex": "02 9f 00 00 00 02 07 80 00 ab 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 2e 00",
+      "expectValid": true,
+      "expectedPercent": 67
+    },
+    {
+      "name": "valid-zero-pct",
+      "reportID": "0x00",
+      "hex": "02 9f 00 00 00 02 07 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 85 00",
+      "expectValid": true,
+      "expectedPercent": 0
+    },
+    {
+      "name": "reject-sleep-status-04",
+      "reportID": "0x00",
+      "hex": "04 9f 00 00 00 02 07 80 00 ab 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 2e 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-bad-crc",
+      "reportID": "0x00",
+      "hex": "02 9f 00 00 00 02 07 80 00 ab 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 2f 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor razer.devices (if3 mini keyboards) + ProtocolTests.testRazer"
+  }
+}

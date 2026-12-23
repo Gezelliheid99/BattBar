@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "id": "json.aula.sc580",
+  "displayName": "AULA SC580",
+  "category": "mouse",
+  "mode": "featureQuery",
+  "match": {
+    "vids": [
+      "0x089D"
+    ],
+    "pids": [
+      "0x062F"
+    ],
+    "usagePage": "0xFF00",
+    "usage": "0x0001",
+    "shapes": [
+      {
+        "reportID": "0x0F",
+        "type": "feature",
+        "payloadLength": 32
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x0F",
+    "queryHex": "01 30 00 00 01",
+    "queryLength": 32,
+    "featureDelayMs": 50,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      32
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x01"
+      },
+      {
+        "offset": 1,
+        "value": "0x30"
+      },
+      {
+        "offset": 2,
+        "value": "0x00"
+      },
+      {
+        "offset": 6,
+        "value": "0x4D"
+      },
+      {
+        "offset": 7,
+        "value": "0x31"
+      },
+      {
+        "offset": 8,
+        "value": "0x33"
+      },
+      {
+        "offset": 9,
+        "value": "0x37"
+      }
+    ],
+    "percent": {
+      "offset": 17,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 18,
+      "mask": "0x01",
+      "equals": "0x01"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "sc580-83pct",
+      "reportID": "0x0F",
+      "hex": "0f 01 30 00 00 01 00 4d 31 33 37 00 00 00 00 00 00 00 53 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 83,
+      "expectedCharging": false
+    },
+    {
+      "name": "sc580-charging-83pct",
+      "reportID": "0x0F",
+      "hex": "0f 01 30 00 00 01 00 4d 31 33 37 00 00 00 00 00 00 00 53 01 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 83,
+      "expectedCharging": true
+    },
+    {
+      "name": "sc580-wrong-model",
+      "reportID": "0x0F",
+      "hex": "0f 01 30 00 00 01 00 58 31 33 37 00 00 00 00 00 00 00 53 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    },
+    {
+      "name": "sc580-busy-status",
+      "reportID": "0x0F",
+      "hex": "0f 01 30 01 00 01 00 4d 31 33 37 00 00 00 00 00 00 00 53 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor misc.devices [aula.sc580] + ProtocolTests.testAulaSC580",
+    "notes": "Feature report 0x0F with 32B payload (33B on wire including leading 0x0F report ID). Offsets are after stripping report ID."
+  }
+}

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Build BattBar and battbar-probe
+        run: |
+          swift build --product BattBar
+          swift build --product battbar-probe
+
+      - name: Run unit tests
+        run: swift run BattBarCoreTests
+
+      - name: Validate all JSON protocol packs
+        run: |
+          for f in Protocols/*.json; do
+            echo "==> Testing $f"
+            swift run battbar-probe test "$f"
+          done

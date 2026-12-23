@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "json.yjx.24g",
+  "displayName": "USB Receiver (YJX)",
+  "category": "mouse",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0xA8A5"
+    ],
+    "pids": [
+      "0x2255"
+    ],
+    "shapes": [
+      {
+        "reportID": "0xAB",
+        "type": "input",
+        "payloadLength": 61
+      },
+      {
+        "reportID": "0xF0",
+        "type": "output",
+        "payloadLength": 63
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0xF0",
+    "allowedInputReports": [
+      "0xAB",
+      "0xF0"
+    ],
+    "queryHex": "30 a5 0b 2e 01 01 01",
+    "queryLength": 63,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      61,
+      63
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x30"
+      }
+    ],
+    "percent": {
+      "offset": 7,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 8,
+      "mask": "0xFF",
+      "equals": "0x01"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "native-ab-46pct",
+      "reportID": "0xAB",
+      "hex": "ab 30 00 00 00 00 00 00 2e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 46,
+      "expectedCharging": false
+    },
+    {
+      "name": "f0-charging-46pct",
+      "reportID": "0xF0",
+      "hex": "30 00 00 00 00 00 00 2e 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 46,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-online-frame",
+      "reportID": "0xAB",
+      "hex": "ed 00 00 00 00 00 00 2e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor misc.devices [yjx.receiver] + ProtocolTests.testYJX"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "json.atk.v75x-31b",
+  "displayName": "ATK V75X",
+  "category": "keyboard",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x320F"
+    ],
+    "pids": [
+      "0x5088"
+    ],
+    "shapes": [
+      {
+        "reportID": "0x04",
+        "type": "output",
+        "payloadLength": 31
+      },
+      {
+        "reportID": "0x04",
+        "type": "input",
+        "payloadLength": 31
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x04",
+    "allowedInputReports": [
+      "0x04"
+    ],
+    "queryHex": "01 00 1a",
+    "queryLength": 31,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      31
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x01"
+      },
+      {
+        "offset": 1,
+        "value": "0x00"
+      },
+      {
+        "offset": 2,
+        "value": "0x1A"
+      },
+      {
+        "offset": 3,
+        "value": "0x00"
+      },
+      {
+        "offset": 4,
+        "value": "0x00"
+      },
+      {
+        "offset": 5,
+        "value": "0x00"
+      },
+      {
+        "offset": 6,
+        "value": "0x00"
+      }
+    ],
+    "percent": {
+      "offset": 7,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 8,
+      "mask": "0x03"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "charging-60pct-with-id",
+      "reportID": "0x04",
+      "hex": "04 01 00 1a 00 00 00 00 3c 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 60,
+      "expectedCharging": true
+    },
+    {
+      "name": "discharging-88pct",
+      "reportID": "0x04",
+      "hex": "01 00 1a 00 00 00 00 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 88,
+      "expectedCharging": false
+    },
+    {
+      "name": "reject-over-100",
+      "reportID": "0x04",
+      "hex": "01 00 1a 00 00 00 00 65 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor evision.devices [atk.v75x] + ProtocolTests.testATKKeyboard"
+  }
+}

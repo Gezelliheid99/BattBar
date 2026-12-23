@@ -1,0 +1,23 @@
+# Local artifacts & build outputs
+.tmp/
+.build/
+dist/
+DerivedData/
+.swiftpm/
+*.xcodeproj
+
+# macOS
+.DS_Store
+*.xcuserdata
+
+# Secrets, certificates, keys
+*.p12
+*.key
+*.pem
+*.cer
+*.mobileprovision
+.env
+.env.*
+
+# Logs
+*.log

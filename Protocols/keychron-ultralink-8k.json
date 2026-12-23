@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "json.keychron.ultralink8k",
+  "displayName": "Keychron Ultra-Link 8K (M5 / M6 8K)",
+  "category": "mouse",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x3434"
+    ],
+    "pids": [
+      "0xD028"
+    ],
+    "interfaceNumber": 4,
+    "usagePage": "0xFF00",
+    "usage": "0x0001",
+    "shapes": [
+      {
+        "reportID": "0xB3",
+        "type": "output",
+        "payloadLength": 63
+      },
+      {
+        "reportID": "0xB4",
+        "type": "input",
+        "payloadLength": 63
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0xB3",
+    "allowedInputReports": [
+      "0xB4"
+    ],
+    "queryHex": "06",
+    "queryLength": 63,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      63
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x06"
+      }
+    ],
+    "percent": {
+      "offset": 19,
+      "mask": "0x7F",
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 19,
+      "mask": "0x80"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "charging-83pct-with-id",
+      "reportID": "0xB4",
+      "hex": "b4 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 d3 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 83,
+      "expectedCharging": true
+    },
+    {
+      "name": "explicit-zero",
+      "reportID": "0xB4",
+      "hex": "06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 0,
+      "expectedCharging": false
+    },
+    {
+      "name": "invalid-level-ff",
+      "reportID": "0xB4",
+      "hex": "06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor keychron.devices [keychron.ultralink] + ProtocolTests.testKeychron"
+  }
+}

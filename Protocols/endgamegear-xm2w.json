@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "json.endgamegear.xm2w",
+  "displayName": "Endgame Gear XM2w / OP1W Receiver",
+  "category": "mouse",
+  "mode": "featureQuery",
+  "match": {
+    "vids": [
+      "0x3367"
+    ],
+    "anyPID": true,
+    "usagePage": "0xFF01",
+    "usage": "0x0001",
+    "shapes": [
+      {
+        "reportID": "0xA1",
+        "type": "feature",
+        "payloadLength": 64
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0xA1",
+    "queryHex": "b4",
+    "queryLength": 64,
+    "featureDelayMs": 60,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      64
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0xB4"
+      },
+      {
+        "offset": 1,
+        "value": "0x01"
+      }
+    ],
+    "percent": {
+      "offset": 16,
+      "validRange": [
+        0,
+        100
+      ]
+    }
+  },
+  "fixtures": [
+    {
+      "name": "valid-87pct",
+      "reportID": "0xA1",
+      "hex": "b4 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 57 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 87
+    },
+    {
+      "name": "reject-asleep-08",
+      "reportID": "0xA1",
+      "hex": "b4 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 57 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-over-100",
+      "reportID": "0xA1",
+      "hex": "b4 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 65 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor misc.devices [endgamegear.xm2w] + ProtocolTests.testEndgameGearDecoding"
+  }
+}

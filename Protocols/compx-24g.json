@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "json.compx.24g",
+  "displayName": "Compx 2.4G Wireless (JSON Pack)",
+  "category": "mouse",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x3554",
+      "0x373B",
+      "0x3710",
+      "0x1B1C",
+      "0x3770"
+    ],
+    "anyPID": true,
+    "shapes": [
+      {
+        "reportID": "0x08",
+        "type": "input",
+        "payloadLength": 16
+      },
+      {
+        "reportID": "0x08",
+        "type": "output",
+        "payloadLength": 16
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x08",
+    "allowedInputReports": [
+      "0x08"
+    ],
+    "queryHex": "04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 49",
+    "queryLength": 16,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      16
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x04"
+      },
+      {
+        "offset": 1,
+        "value": "0x00"
+      },
+      {
+        "offset": 2,
+        "value": "0x00"
+      },
+      {
+        "offset": 3,
+        "value": "0x00"
+      },
+      {
+        "offset": 4,
+        "value": "0x02"
+      }
+    ],
+    "checksum": {
+      "kind": "sumEquals",
+      "scope": "afterStrip",
+      "start": 0,
+      "end": 16,
+      "seed": "reportID",
+      "equals": "0x55"
+    },
+    "percent": {
+      "offset": 5,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 6,
+      "mask": "0x01",
+      "equals": "0x01"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "discharging-73",
+      "reportID": "0x08",
+      "hex": "04 00 00 00 02 49 00 00 00 00 00 00 00 00 00 fe",
+      "expectValid": true,
+      "expectedPercent": 73,
+      "expectedCharging": false
+    },
+    {
+      "name": "charging-50",
+      "reportID": "0x08",
+      "hex": "04 00 00 00 02 32 01 00 00 00 00 00 00 00 00 14",
+      "expectValid": true,
+      "expectedPercent": 50,
+      "expectedCharging": true
+    },
+    {
+      "name": "invalid-checksum",
+      "reportID": "0x08",
+      "hex": "04 00 00 00 02 49 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor compx.devices (Pulsar, VXE, VGN, ATK, Corsair, Hitscan; 5 VIDs, report 0x08 sum-to-0x55)",
+    "notes": "Matches by VID + report shape 0x08 (16B in/out) without requiring usagePage 0xFF02 so composite receivers like ATK A9 Pro (373b:11d9 on 0xFF05) match automatically."
+  }
+}

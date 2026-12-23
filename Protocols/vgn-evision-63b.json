@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "json.vgn.evision-63b",
+  "displayName": "VGN / ATK 2.4G Keyboard (63B)",
+  "category": "keyboard",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x320F"
+    ],
+    "pids": [
+      "0x5088"
+    ],
+    "shapes": [
+      {
+        "reportID": "0x04",
+        "type": "output",
+        "payloadLength": 63
+      },
+      {
+        "reportID": "0x04",
+        "type": "input",
+        "payloadLength": 63
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x04",
+    "allowedInputReports": [
+      "0x04"
+    ],
+    "queryHex": "01 00 1a",
+    "queryLength": 63,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      63
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x01"
+      },
+      {
+        "offset": 1,
+        "value": "0x00"
+      },
+      {
+        "offset": 2,
+        "value": "0x1A"
+      },
+      {
+        "offset": 3,
+        "value": "0x00"
+      },
+      {
+        "offset": 4,
+        "value": "0x00"
+      },
+      {
+        "offset": 5,
+        "value": "0x00"
+      },
+      {
+        "offset": 6,
+        "value": "0x00"
+      }
+    ],
+    "percent": {
+      "offset": 7,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 8,
+      "mask": "0x03"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "vgn-s99-100pct",
+      "reportID": "0x04",
+      "hex": "04 01 00 1a 00 00 00 00 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 100,
+      "expectedCharging": false
+    },
+    {
+      "name": "vgn-charging-75pct",
+      "reportID": "0x04",
+      "hex": "01 00 1a 00 00 00 00 4b 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 75,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-nonzero-status",
+      "reportID": "0x04",
+      "hex": "01 00 1a 01 00 00 00 4b 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor evision.devices [atk.vgn-s99, atk.evision-generic] + ProtocolTests.testVGNKeyboardUsesTheATKFrameInA63ByteReport"
+  }
+}

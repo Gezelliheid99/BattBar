@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "id": "json.glorious.wireless",
+  "displayName": "Glorious / LAMZU / WLmouse Wireless",
+  "category": "mouse",
+  "mode": "featureQuery",
+  "match": {
+    "vids": [
+      "0x258A",
+      "0x373E",
+      "0x36A7",
+      "0x2023"
+    ],
+    "pids": [
+      "0x2022",
+      "0x001E",
+      "0xA880",
+      "0xA887",
+      "0xA868",
+      "0xF013",
+      "0xF015"
+    ],
+    "usagePages": [
+      "0xFFA0",
+      "0xFFFF"
+    ],
+    "shapes": [
+      {
+        "reportID": "0x00",
+        "type": "feature",
+        "payloadLength": 64
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x00",
+    "queryHex": "00 00 02 02 00 83",
+    "queryLength": 64,
+    "featureDelayMs": 50,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "never",
+    "expectedPayloadLengths": [
+      64
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0xA1"
+      },
+      {
+        "offset": 1,
+        "value": "0x00"
+      },
+      {
+        "offset": 2,
+        "value": "0x02"
+      },
+      {
+        "offset": 3,
+        "value": "0x02"
+      },
+      {
+        "offset": 4,
+        "value": "0x00"
+      },
+      {
+        "offset": 5,
+        "value": "0x83"
+      }
+    ],
+    "percent": {
+      "offset": 7,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 6
+    }
+  },
+  "fixtures": [
+    {
+      "name": "awake-77pct",
+      "reportID": "0x00",
+      "hex": "a1 00 02 02 00 83 00 4d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 77,
+      "expectedCharging": false
+    },
+    {
+      "name": "charging-77pct",
+      "reportID": "0x00",
+      "hex": "a1 00 02 02 00 83 01 4d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 77,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-sleeping-a4",
+      "reportID": "0x00",
+      "hex": "a4 00 02 02 00 83 00 4d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor glorious.devices + ProtocolTests.testGlorious"
+  }
+}

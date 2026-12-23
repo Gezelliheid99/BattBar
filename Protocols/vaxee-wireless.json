@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "json.vaxee.wireless",
+  "displayName": "VAXEE / ZYGEN Wireless Receiver",
+  "category": "mouse",
+  "mode": "featureQuery",
+  "match": {
+    "vids": [
+      "0x3057"
+    ],
+    "anyPID": true,
+    "usagePage": "0xFF05",
+    "shapes": [
+      {
+        "reportID": "0x0E",
+        "type": "feature",
+        "payloadLength": 64
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x0E",
+    "queryHex": "a5 0b 01 01",
+    "queryLength": 64,
+    "featureDelayMs": 50,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      64
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0xA5"
+      }
+    ],
+    "percent": {
+      "offset": 5,
+      "validRange": [
+        0,
+        20
+      ],
+      "multiply": 5,
+      "divide": 1
+    }
+  },
+  "fixtures": [
+    {
+      "name": "step-16-is-80pct",
+      "reportID": "0x0E",
+      "hex": "a5 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 80
+    },
+    {
+      "name": "step-20-is-100pct",
+      "reportID": "0x0E",
+      "hex": "a5 00 00 00 00 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 100
+    },
+    {
+      "name": "reject-step-21",
+      "reportID": "0x0E",
+      "hex": "a5 00 00 00 00 15 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor misc.devices [vaxee.wireless] + ProtocolTests.testVAXEEDecoding"
+  }
+}

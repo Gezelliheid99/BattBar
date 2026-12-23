@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "id": "json.keychron.link",
+  "displayName": "Keychron Link 键盘",
+  "category": "keyboard",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x3434"
+    ],
+    "pids": [
+      "0xD030",
+      "0xD031"
+    ],
+    "usagePage": "0xFF60",
+    "usage": "0x0061"
+  },
+  "transport": {
+    "reportID": "0x00",
+    "allowedInputReports": [
+      "0x00"
+    ],
+    "queryHex": "a7 31",
+    "queryLength": 32,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "never",
+    "expectedPayloadLengths": [
+      32
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0xA7"
+      },
+      {
+        "offset": 1,
+        "mask": "0xFE",
+        "value": "0x30"
+      }
+    ],
+    "percent": {
+      "offset": 2,
+      "validRange": [
+        1,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 3,
+      "mask": "0xFF",
+      "equals": "0x01"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "query-reply-71pct",
+      "reportID": "0x00",
+      "hex": "a7 31 47 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 71,
+      "expectedCharging": false
+    },
+    {
+      "name": "pushed-charging-60pct",
+      "reportID": "0x00",
+      "hex": "a7 30 3c 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 60,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-zero-level",
+      "reportID": "0x00",
+      "hex": "a7 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor keychron.devices [keychron.link] + ProtocolTests.testKeychronLink"
+  }
+}

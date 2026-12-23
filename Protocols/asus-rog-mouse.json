@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "json.asus.rog-mouse",
+  "displayName": "ASUS ROG Harpe II Ace / Extreme Receiver",
+  "category": "mouse",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x0B05"
+    ],
+    "pids": [
+      "0x1AD0"
+    ],
+    "interfaceNumber": 2,
+    "usagePage": "0xFF01",
+    "usage": "0x0003",
+    "shapes": [
+      {
+        "reportID": "0x03",
+        "type": "output",
+        "payloadLength": 63
+      },
+      {
+        "reportID": "0x03",
+        "type": "input",
+        "payloadLength": 63
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x03",
+    "allowedInputReports": [
+      "0x03"
+    ],
+    "queryHex": "12 07",
+    "queryLength": 63,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      63
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x12"
+      },
+      {
+        "offset": 1,
+        "value": "0x07"
+      },
+      {
+        "offset": 2,
+        "value": "0x00"
+      },
+      {
+        "offset": 3,
+        "value": "0x00"
+      }
+    ],
+    "percent": {
+      "offset": 4,
+      "validRange": [
+        1,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 9,
+      "mask": "0xFF",
+      "equals": "0x01"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "harpe-ii-53pct",
+      "reportID": "0x03",
+      "hex": "03 12 07 00 00 35 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 53,
+      "expectedCharging": false
+    },
+    {
+      "name": "harpe-ii-charging",
+      "reportID": "0x03",
+      "hex": "12 07 00 00 35 02 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 53,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-standby-zero",
+      "reportID": "0x03",
+      "hex": "12 07 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-keyboard-cmd",
+      "reportID": "0x03",
+      "hex": "12 01 00 00 35 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor asus.devices [asus.harpe] + ProtocolTests.testASUS"
+  }
+}

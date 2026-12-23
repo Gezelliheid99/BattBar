@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "id": "json.mchose.k87-v3",
+  "displayName": "MCHOSE K87 V3",
+  "category": "keyboard",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x3837"
+    ],
+    "pids": [
+      "0x1015"
+    ],
+    "usagePage": "0xFF80",
+    "usage": "0x0001"
+  },
+  "transport": {
+    "reportID": "0x4D",
+    "allowedInputReports": [
+      "0x4D"
+    ],
+    "queryHex": "01 03 00 04 09 00 01 0f",
+    "queryLength": 8,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "auto",
+    "expectedPayloadLengths": [
+      10
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "value": "0x01"
+      },
+      {
+        "offset": 1,
+        "value": "0x03"
+      },
+      {
+        "offset": 2,
+        "value": "0x02"
+      },
+      {
+        "offset": 3,
+        "value": "0x04"
+      },
+      {
+        "offset": 4,
+        "value": "0x09"
+      },
+      {
+        "offset": 5,
+        "value": "0x00"
+      },
+      {
+        "offset": 6,
+        "value": "0x01"
+      }
+    ],
+    "checksum": {
+      "kind": "xorByteAt",
+      "scope": "afterStrip",
+      "start": 1,
+      "end": 9,
+      "targetOffset": 9
+    },
+    "percent": {
+      "offset": 8,
+      "validRange": [
+        0,
+        100
+      ]
+    },
+    "charging": {
+      "offset": 7,
+      "equals": "0x01"
+    },
+    "full": {
+      "offset": 7,
+      "equals": "0x02"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "discharging-92pct",
+      "reportID": "0x4D",
+      "hex": "4d 01 03 02 04 09 00 01 00 5c 51",
+      "expectValid": true,
+      "expectedPercent": 92,
+      "expectedCharging": false,
+      "expectedFull": false
+    },
+    {
+      "name": "full-100pct",
+      "reportID": "0x4D",
+      "hex": "01 03 02 04 09 00 01 02 64 6b",
+      "expectValid": true,
+      "expectedPercent": 100,
+      "expectedCharging": false,
+      "expectedFull": true
+    },
+    {
+      "name": "charging-55pct",
+      "reportID": "0x4D",
+      "hex": "01 03 02 04 09 00 01 01 37 3b",
+      "expectValid": true,
+      "expectedPercent": 55,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-bad-xor",
+      "reportID": "0x4D",
+      "hex": "01 03 02 04 09 00 01 00 5c 50",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor mchose.devices [mchose.k87v3] + ProtocolTests.testQHW"
+  }
+}

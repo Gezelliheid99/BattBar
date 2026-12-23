@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "id": "json.steelseries.aerox",
+  "displayName": "SteelSeries Aerox Wireless",
+  "category": "mouse",
+  "mode": "singleQuery",
+  "match": {
+    "vids": [
+      "0x1038"
+    ],
+    "pids": [
+      "0x1838",
+      "0x1878",
+      "0x1852",
+      "0x185C",
+      "0x1860",
+      "0x1858",
+      "0x1874"
+    ],
+    "usagePage": "0xFFC0",
+    "shapes": [
+      {
+        "reportID": "0x00",
+        "type": "output",
+        "payloadLength": 64
+      }
+    ]
+  },
+  "transport": {
+    "reportID": "0x00",
+    "allowedInputReports": [
+      "0x00"
+    ],
+    "queryHex": "d2",
+    "queryLength": 64,
+    "pollIntervalSec": 60
+  },
+  "decode": {
+    "reportIDIncludedInBuffer": "never",
+    "expectedPayloadLengths": [
+      64
+    ],
+    "headerEquals": [
+      {
+        "offset": 0,
+        "mask": "0xBF",
+        "value": "0x92"
+      }
+    ],
+    "percent": {
+      "offset": 1,
+      "mask": "0x7F",
+      "validRange": [
+        1,
+        21
+      ],
+      "subtract": 1,
+      "multiply": 5,
+      "divide": 1
+    },
+    "charging": {
+      "offset": 1,
+      "mask": "0x80"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "d2-step4-is-15pct",
+      "reportID": "0x00",
+      "hex": "d2 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 15,
+      "expectedCharging": false
+    },
+    {
+      "name": "cmd92-charging-100pct",
+      "reportID": "0x00",
+      "hex": "92 95 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": true,
+      "expectedPercent": 100,
+      "expectedCharging": true
+    },
+    {
+      "name": "reject-asleep-zero",
+      "reportID": "0x00",
+      "hex": "d2 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    },
+    {
+      "name": "reject-step-22",
+      "reportID": "0x00",
+      "hex": "d2 16 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expectValid": false
+    }
+  ],
+  "verification": {
+    "status": "verified",
+    "source": "BatteryHarbor misc.devices [steelseries.aerox-*] + ProtocolTests.testSteelSeries (rivalcfg spec 003)"
+  }
+}
