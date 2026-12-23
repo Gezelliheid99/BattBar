@@ -1,4 +1,4 @@
-.PHONY: build test test-protocols app install cert clean
+.PHONY: build test test-protocols app dmg install bump-patch bump-minor cert clean
 
 build:
 	swift build -c release --product BattBar
@@ -16,8 +16,17 @@ test-protocols:
 app:
 	bash scripts/build-app.sh
 
+dmg:
+	bash scripts/build-app.sh --dmg
+
 install:
 	bash scripts/build-app.sh --install
+
+bump-patch:
+	bash scripts/bump-version.sh patch
+
+bump-minor:
+	bash scripts/bump-version.sh minor
 
 cert:
 	bash scripts/setup-dev-cert.sh

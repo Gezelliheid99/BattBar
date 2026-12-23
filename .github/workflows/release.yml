@@ -1,0 +1,168 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Auto-bump version (ignored if custom_version is set)"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+          - none
+      custom_version:
+        description: "Optional explicit version (e.g. 0.2.0)"
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine and bump version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ inputs.custom_version }}"
+            BUMP="${{ inputs.bump }}"
+            if [ -n "$TARGET" ]; then
+              NEXT="$(bash scripts/bump-version.sh "$TARGET")"
+              SHOULD_PUSH=true
+            elif [ "$BUMP" != "none" ]; then
+              NEXT="$(bash scripts/bump-version.sh "$BUMP")"
+              SHOULD_PUSH=true
+            else
+              NEXT="$(tr -d '[:space:]' < VERSION)"
+              SHOULD_PUSH=false
+            fi
+
+            if [ "$SHOULD_PUSH" = "true" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add VERSION CHANGELOG.md
+              git commit -m "chore(release): v${NEXT}"
+              git tag -a "v${NEXT}" -m "BattBar v${NEXT}"
+              git push origin HEAD:main
+              git push origin "v${NEXT}"
+            fi
+          else
+            NEXT="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "Preparing release v${NEXT}"
+
+      - name: Run unit tests
+        run: swift run BattBarCoreTests
+
+      - name: Validate all JSON protocol packs
+        run: |
+          for f in Protocols/*.json; do
+            echo "==> Testing $f"
+            swift run battbar-probe test "$f"
+          done
+
+      - name: Import Developer ID certificate (optional)
+        id: signing
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE_P12" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            CERT_PATH="$RUNNER_TEMP/certificate.p12"
+            echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "${APPLE_CERTIFICATE_PASSWORD:-}" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build BattBar.app, DMG, and CLI archive
+        env:
+          BATTBAR_SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          bash scripts/build-app.sh \
+            --version "${{ steps.version.outputs.version }}" \
+            --build-number "${GITHUB_RUN_NUMBER:-1}" \
+            --dmg
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          VER="${{ steps.version.outputs.version }}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## 安装说明
+
+          下载 \`BattBar-v${VER}.dmg\`，打开后将 **BattBar.app** 拖入 **Applications**。
+          EOF
+
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+            cat >> "$NOTES_FILE" <<'EOF'
+
+          > **首次打开提示（未公证构建）**：当前版本在 GitHub Actions 中使用 ad-hoc 签名打包。若 macOS 提示“无法打开”或“已损坏”，请在终端执行：
+          > ```bash
+          > xattr -cr /Applications/BattBar.app
+          > ```
+          > 随后在「系统设置 → 隐私与安全性 → 输入监控」中开启 BattBar 即可读取 2.4G 无线键鼠电量。
+          EOF
+          fi
+
+          {
+            echo ""
+            echo "## SHA-256 校验值"
+            echo '```text'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } >> "$NOTES_FILE"
+
+          PRERELEASE_FLAG=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "dist/BattBar-v${VER}.dmg" \
+              "dist/battbar-probe-v${VER}-macos.zip" \
+              "dist/SHA256SUMS.txt" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "dist/BattBar-v${VER}.dmg" \
+              "dist/battbar-probe-v${VER}-macos.zip" \
+              "dist/SHA256SUMS.txt" \
+              --title "BattBar ${TAG}" \
+              --generate-notes \
+              --notes-file "$NOTES_FILE" \
+              $PRERELEASE_FLAG
+          fi

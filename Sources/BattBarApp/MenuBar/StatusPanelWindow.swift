@@ -17,10 +17,18 @@ struct StatusPanelBackdrop: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         if #available(macOS 26.0, *) {
+            #if compiler(>=6.2)
             let glass = NSGlassEffectView()
             glass.style = .regular
             glass.cornerRadius = cornerRadius
             return glass
+            #else
+            if let glassClass = NSClassFromString("NSGlassEffectView") as? NSView.Type {
+                let glass = glassClass.init()
+                glass.setValue(cornerRadius, forKey: "cornerRadius")
+                return glass
+            }
+            #endif
         }
         let effect = NSVisualEffectView()
         effect.material = .popover

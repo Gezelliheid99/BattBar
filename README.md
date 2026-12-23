@@ -51,7 +51,19 @@
 
 ## 快速开始
 
-### 环境要求
+### 下载安装包（GitHub Releases）
+
+前往 [Releases](https://github.com/Gezelliheid99/BattBar/releases/latest) 下载最新的 `BattBar-v*.dmg`（以及可选的 `battbar-probe-v*-macos.zip` CLI 工具），打开后将 `BattBar.app` 拖入 `/Applications`。
+
+> 当前 Release 包默认在 GitHub Actions 使用 ad-hoc 签名打包。首次打开若被 macOS Gatekeeper 拦截，请在终端执行：
+> ```bash
+> xattr -cr /Applications/BattBar.app
+> ```
+> 如需自动升级版本号并打包发布新版本：打开仓库 **Actions → Release → Run workflow**，选择 `patch` / `minor` / `major` 即可自动递增 `VERSION`、更新 `CHANGELOG.md`、打 tag 并上传 `.dmg` 到 GitHub Releases（也可本地推送 `v*` 标签触发）。
+
+### 从源码构建与安装
+
+#### 环境要求
 - macOS 14.0+（推荐使用 Swift 6.0 / Command Line Tools）
 
 ### 构建与安装

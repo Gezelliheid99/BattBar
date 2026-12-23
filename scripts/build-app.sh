@@ -9,17 +9,49 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 HELPERS_DIR="$CONTENTS_DIR/Helpers"
 INSTALL_APP=false
+MAKE_DMG=false
+APP_VERSION="${BATTBAR_VERSION:-}"
+BUILD_NUMBER="${GITHUB_RUN_NUMBER:-}"
 
-for arg in "$@"; do
-  case "$arg" in
-    --install) INSTALL_APP=true ;;
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --install)
+      INSTALL_APP=true
+      shift
+      ;;
+    --dmg)
+      MAKE_DMG=true
+      shift
+      ;;
+    --version)
+      if [ $# -lt 2 ]; then echo "Missing value for --version" >&2; exit 1; fi
+      APP_VERSION="${2#v}"
+      shift 2
+      ;;
+    --build-number)
+      if [ $# -lt 2 ]; then echo "Missing value for --build-number" >&2; exit 1; fi
+      BUILD_NUMBER="$2"
+      shift 2
+      ;;
     *)
-      echo "Unknown option: $arg" >&2
-      echo "Usage: $0 [--install]" >&2
+      echo "Unknown option: $1" >&2
+      echo "Usage: $0 [--version X.Y.Z] [--build-number N] [--dmg] [--install]" >&2
       exit 1
       ;;
   esac
 done
+
+if [ -z "$APP_VERSION" ]; then
+  if [ -f "$ROOT_DIR/VERSION" ]; then
+    APP_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+  else
+    APP_VERSION="0.1.0"
+  fi
+fi
+
+if [ -z "$BUILD_NUMBER" ]; then
+  BUILD_NUMBER="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo "1")"
+fi
 
 # Auto-select signing identity in priority order:
 # 1. Explicit $BATTBAR_SIGN_IDENTITY
@@ -89,7 +121,7 @@ mkdir -p "$ICONSET_DIR"
 swift "$ROOT_DIR/assets/icon/generate-icon.swift" "$ICONSET_DIR"
 iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
 
-cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -111,9 +143,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -146,6 +178,29 @@ codesign -dr - "$APP_BUNDLE"
 
 echo "==> Registering with LaunchServices..."
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE"
+
+if [ "$MAKE_DMG" = true ]; then
+  DMG_NAME="BattBar-v${APP_VERSION}.dmg"
+  CLI_ZIP_NAME="battbar-probe-v${APP_VERSION}-macos.zip"
+  DMG_PATH="$DIST_DIR/$DMG_NAME"
+  CLI_ZIP_PATH="$DIST_DIR/$CLI_ZIP_NAME"
+  SUMS_PATH="$DIST_DIR/SHA256SUMS.txt"
+
+  echo "==> Creating DMG $DMG_PATH..."
+  DMG_STAGE="$(mktemp -d)"
+  cp -R "$APP_BUNDLE" "$DMG_STAGE/BattBar.app"
+  ln -s /Applications "$DMG_STAGE/Applications"
+  rm -f "$DMG_PATH" "$CLI_ZIP_PATH" "$SUMS_PATH"
+  hdiutil create -volname "BattBar ${APP_VERSION}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH" >/dev/null
+  rm -rf "$DMG_STAGE"
+
+  echo "==> Creating CLI archive $CLI_ZIP_PATH..."
+  ditto -c -k --sequesterRsrc --keepParent "$DIST_DIR/battbar-probe" "$CLI_ZIP_PATH"
+
+  (cd "$DIST_DIR" && shasum -a 256 "$DMG_NAME" "$CLI_ZIP_NAME" > SHA256SUMS.txt)
+  echo "==> Release artifacts ready:"
+  ls -lh "$DMG_PATH" "$CLI_ZIP_PATH" "$SUMS_PATH"
+fi
 
 if [ "$INSTALL_APP" = true ]; then
   echo "==> Installing to /Applications/BattBar.app..."
