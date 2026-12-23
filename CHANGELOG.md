@@ -2,6 +2,13 @@
 
 All notable changes to BattBar will be documented in this file.
 
+## [0.1.1] - 2026-12-23
+
+### Changed
+- ci(release): fix macOS 15 SDK build and add auto-bump DMG release workflow
+- feat(icon): adopt Aurora Energy Pulse app icon
+- feat: initial open-source release of BattBar with 19 verified protocol packs
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
