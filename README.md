@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon/AppIcon-1024.png" width="96" height="96" alt="BattBar App Icon" />
+</p>
+
 # BattBar
 
 > Lightweight native macOS menu bar battery monitor for 2.4G wireless peripherals, Bluetooth accessories, and extensible pure-data JSON protocol packs.
