@@ -19,10 +19,16 @@ public final class BatteryEngine: @unchecked Sendable {
     public let probeIPC: ProbeIPC
     public let hidMonitor: HIDTransportMonitor
     public let bleScanner: OnDemandBLEScanner
+    public let bleFreshnessSeconds: TimeInterval
 
+    private let powerSourcesObserver = IOPowerSourcesObserver()
     private let lock = NSLock()
     private var devicesById: [String: BatteryDeviceState] = [:]
     private var lastDedupById: [String: BatteryDeviceState.DedupKey] = [:]
+    private var lastSeenAtById: [String: Date] = [:]
+    private var iopsAirPodsById: [String: BatteryDeviceState] = [:]
+    private var bleAirPodsById: [String: (state: BatteryDeviceState, lastSeen: Date)] = [:]
+    private var iopsNotifyDebounceItem: DispatchWorkItem?
     private var matchedInfoById: [String: HIDDeviceInfo] = [:]
     private var matchedProtocolById: [String: DeviceMatchDecision] = [:]
     private var unmatchedById: [String: HIDDeviceInfo] = [:]
@@ -47,17 +53,23 @@ public final class BatteryEngine: @unchecked Sendable {
         configStore: ConfigStore = ConfigStore(),
         probeIPC: ProbeIPC = ProbeIPC(),
         bundledProtocolsDirectory: URL? = nil,
-        userProtocolsDirectory: URL = ProtocolPackLoader.defaultUserDirectoryURL
+        userProtocolsDirectory: URL = ProtocolPackLoader.defaultUserDirectoryURL,
+        bleFreshnessSeconds: TimeInterval = 15 * 60
     ) {
         self.configStore = configStore
         self.probeIPC = probeIPC
         self.hidMonitor = HIDTransportMonitor()
         self.bleScanner = OnDemandBLEScanner()
+        self.bleFreshnessSeconds = bleFreshnessSeconds
         self.bundledProtocolsDirectory = bundledProtocolsDirectory
         self.userProtocolsDirectory = userProtocolsDirectory
 
         self.bleScanner.setUpdateHandler { [weak self] state in
-            self?.upsertDevice(state)
+            if state.protocolId == "builtin.apple.airpods-ble" {
+                self?.handleBLEAirPodsUpdate(state)
+            } else {
+                self?.upsertDevice(state)
+            }
         }
         self.configStore.setChangeHandler { [weak self] config, err in
             self?.handleConfigChange(config, error: err)
@@ -214,18 +226,26 @@ public final class BatteryEngine: @unchecked Sendable {
                 self?.hidMonitor.resumeAllPaused()
             }
         )
+        powerSourcesObserver.start { [weak self] in
+            self?.schedulePowerSourcesRefresh()
+        }
         hidMonitor.start()
         refreshNow()
         rescheduleTimers()
     }
 
     public func stop() {
-        lock.withLock {
+        let debounce = lock.withLock { () -> DispatchWorkItem? in
             pollTimer?.cancel()
             pollTimer = nil
             bleTimer?.cancel()
             bleTimer = nil
+            let item = iopsNotifyDebounceItem
+            iopsNotifyDebounceItem = nil
+            return item
         }
+        debounce?.cancel()
+        powerSourcesObserver.stop()
         bleScanner.stop()
         hidMonitor.stop()
         probeIPC.stopListening()
@@ -248,19 +268,236 @@ public final class BatteryEngine: @unchecked Sendable {
     }
 
     public func refreshNow() {
-        if let mac = ApplePowerSourceReader.readMacBookBattery() {
-            upsertDevice(mac)
-        }
-        for acc in SystemAccessoryPowerSourceReader.readDevices() {
-            upsertDevice(acc)
-        }
-        for bt in ClassicBluetoothIORegistryReader.readDevices() {
-            upsertDevice(bt)
-        }
+        refreshSystemAndBluetoothSources()
         bleScanner.updateKnownNames(PairedBluetoothAllowlist.readPairedNames())
         hidMonitor.ensureChannelsOpen()
         refreshActiveHIDChannels()
-        bleScanner.triggerScanWindow(duration: 6.0)
+        bleScanner.triggerScanWindow(duration: 12.0)
+    }
+
+    public func refreshLightweight() {
+        refreshSystemAndBluetoothSources()
+        bleScanner.updateKnownNames(PairedBluetoothAllowlist.readPairedNames())
+        bleScanner.triggerScanWindow(duration: 12.0)
+    }
+
+    private func refreshSystemAndBluetoothSources(now: Date = Date()) {
+        if let mac = ApplePowerSourceReader.readMacBookBattery() {
+            upsertDevice(mac)
+        }
+        ingestSystemAccessorySnapshot(SystemAccessoryPowerSourceReader.readDevices(), now: now)
+        ingestClassicBluetoothSnapshot(ClassicBluetoothIORegistryReader.readDevices(), now: now)
+        expireStaleBLEReadings(now: now)
+    }
+
+    private func schedulePowerSourcesRefresh() {
+        let item = DispatchWorkItem { [weak self] in
+            self?.refreshSystemAndBluetoothSources()
+        }
+        lock.withLock {
+            iopsNotifyDebounceItem?.cancel()
+            iopsNotifyDebounceItem = item
+        }
+        timerQueue.asyncAfter(deadline: .now() + .milliseconds(250), execute: item)
+    }
+
+    /// Processes a full BLE AirPods advertisement update, merging it with any active IOPS reading.
+    public func handleBLEAirPodsUpdate(_ state: BatteryDeviceState) {
+        lock.withLock {
+            bleAirPodsById[state.deviceId] = (state: state, lastSeen: state.updatedAt)
+        }
+        reconcileAirPods(ids: [state.deviceId], now: state.updatedAt)
+    }
+
+    /// Ingests a complete snapshot of system accessories from `IOPSCopyPowerSourcesByType(0)`.
+    /// AirPods are reconciled with BLE readings; missing non-AirPods accessories transition offline.
+    public func ingestSystemAccessorySnapshot(_ devices: [BatteryDeviceState], now: Date = Date()) {
+        var newAirPods: [String: BatteryDeviceState] = [:]
+        var others: [BatteryDeviceState] = []
+        for dev in devices {
+            if dev.category == .earbuds {
+                newAirPods[dev.deviceId] = dev
+            } else {
+                others.append(dev)
+            }
+        }
+
+        let affectedAirPodsIds = lock.withLock { () -> Set<String> in
+            let oldKeys = Set(iopsAirPodsById.keys)
+            iopsAirPodsById = newAirPods
+            return oldKeys.union(newAirPods.keys).union(bleAirPodsById.keys)
+        }
+        reconcileAirPods(ids: affectedAirPodsIds, now: now)
+
+        var seenOtherIds = Set<String>()
+        for dev in others {
+            seenOtherIds.insert(dev.deviceId)
+            upsertDevice(dev)
+        }
+
+        let missingOthers = lock.withLock { () -> [BatteryDeviceState] in
+            devicesById.values.compactMap { existing in
+                guard existing.protocolId == "builtin.apple.iops-accessory",
+                      existing.category != .earbuds,
+                      !seenOtherIds.contains(existing.deviceId),
+                      existing.reading.online != false else {
+                    return nil
+                }
+                return existing
+            }
+        }
+        for var offline in missingOthers {
+            offline.reading.online = false
+            offline.reading.charging = nil
+            offline.reading.full = nil
+            offline.updatedAt = now
+            upsertDevice(offline)
+        }
+    }
+
+    /// Ingests a complete snapshot of Classic Bluetooth HID devices from IORegistry.
+    /// Previously seen devices missing from the snapshot transition offline.
+    public func ingestClassicBluetoothSnapshot(_ devices: [BatteryDeviceState], now: Date = Date()) {
+        var seenIds = Set<String>()
+        for dev in devices {
+            seenIds.insert(dev.deviceId)
+            upsertDevice(dev)
+        }
+
+        let missing = lock.withLock { () -> [BatteryDeviceState] in
+            devicesById.values.compactMap { existing in
+                guard existing.protocolId == "builtin.bt.ioregistry",
+                      !seenIds.contains(existing.deviceId),
+                      existing.reading.online != false else {
+                    return nil
+                }
+                return existing
+            }
+        }
+        for var offline in missing {
+            offline.reading.online = false
+            offline.reading.charging = nil
+            offline.reading.full = nil
+            offline.updatedAt = now
+            upsertDevice(offline)
+        }
+    }
+
+    /// Marks stale BLE AirPods and BLE GATT devices offline once their last seen time exceeds `bleFreshnessSeconds`.
+    public func expireStaleBLEReadings(now: Date = Date()) {
+        let airPodsIds = lock.withLock { Set(bleAirPodsById.keys) }
+        reconcileAirPods(ids: airPodsIds, now: now)
+
+        let staleGatt = lock.withLock { () -> [BatteryDeviceState] in
+            devicesById.values.compactMap { existing in
+                guard existing.protocolId == "builtin.ble.gatt-bas",
+                      existing.reading.online != false,
+                      let lastSeen = lastSeenAtById[existing.deviceId],
+                      now.timeIntervalSince(lastSeen) > bleFreshnessSeconds else {
+                    return nil
+                }
+                return existing
+            }
+        }
+        for var offline in staleGatt {
+            offline.reading.online = false
+            offline.reading.charging = nil
+            offline.reading.full = nil
+            offline.updatedAt = now
+            upsertDevice(offline)
+        }
+    }
+
+    private func reconcileAirPods(ids: Set<String>, now: Date) {
+        guard !ids.isEmpty else { return }
+        var updates: [BatteryDeviceState] = []
+
+        lock.withLock {
+            for id in ids {
+                let iops = iopsAirPodsById[id]
+                let bleEntry = bleAirPodsById[id]
+                let bleFresh = bleEntry.map { now.timeIntervalSince($0.lastSeen) <= bleFreshnessSeconds } ?? false
+
+                if let iops, bleFresh, let bleEntry {
+                    let ble = bleEntry.state
+                    let leftPercent = ble.earbuds?.leftPercent ?? iops.earbuds?.leftPercent
+                    let leftCharging = (ble.earbuds?.leftPercent != nil) ? ble.earbuds?.leftCharging : iops.earbuds?.leftCharging
+                    let rightPercent = ble.earbuds?.rightPercent ?? iops.earbuds?.rightPercent
+                    let rightCharging = (ble.earbuds?.rightPercent != nil) ? ble.earbuds?.rightCharging : iops.earbuds?.rightCharging
+
+                    let useIopsCase = (iops.earbuds?.casePercent != nil) && (iops.updatedAt >= bleEntry.lastSeen)
+                    let casePercent: Int?
+                    let caseCharging: Bool?
+                    if useIopsCase {
+                        casePercent = iops.earbuds?.casePercent
+                        caseCharging = iops.earbuds?.caseCharging
+                    } else if ble.earbuds?.casePercent != nil {
+                        casePercent = ble.earbuds?.casePercent
+                        caseCharging = ble.earbuds?.caseCharging
+                    } else {
+                        casePercent = iops.earbuds?.casePercent
+                        caseCharging = iops.earbuds?.caseCharging
+                    }
+
+                    let mergedEarbuds = EarbudBattery(
+                        leftPercent: leftPercent,
+                        leftCharging: leftCharging,
+                        rightPercent: rightPercent,
+                        rightCharging: rightCharging,
+                        casePercent: casePercent,
+                        caseCharging: caseCharging,
+                        lidOpen: ble.earbuds?.lidOpen
+                    )
+                    let headline = mergedEarbuds.lowestBudPercent ?? iops.reading.percent ?? mergedEarbuds.casePercent
+                    let charging = AirPodsIdentity.anyCharging(
+                        mergedEarbuds.leftCharging,
+                        mergedEarbuds.rightCharging,
+                        mergedEarbuds.caseCharging,
+                        iops.reading.charging
+                    )
+                    let merged = BatteryDeviceState(
+                        deviceId: id,
+                        name: iops.name,
+                        category: .earbuds,
+                        transport: .bluetooth,
+                        vendorID: iops.vendorID ?? ble.vendorID ?? 0x004C,
+                        productID: iops.productID ?? ble.productID,
+                        reading: BatteryReading(
+                            percent: headline,
+                            charging: charging,
+                            full: (charging == true) ? false : iops.reading.full,
+                            online: true
+                        ),
+                        earbuds: mergedEarbuds,
+                        protocolId: "builtin.apple.airpods-merged",
+                        protocolTier: .builtIn,
+                        updatedAt: max(iops.updatedAt, bleEntry.lastSeen)
+                    )
+                    updates.append(merged)
+                } else if let iops {
+                    updates.append(iops)
+                } else if bleFresh, let bleEntry {
+                    updates.append(bleEntry.state)
+                } else if let existing = devicesById[id], existing.reading.online != false {
+                    var offline = existing
+                    offline.reading.online = false
+                    offline.reading.charging = nil
+                    offline.reading.full = nil
+                    if var earbuds = offline.earbuds {
+                        earbuds.leftCharging = nil
+                        earbuds.rightCharging = nil
+                        earbuds.caseCharging = nil
+                        offline.earbuds = earbuds
+                    }
+                    offline.updatedAt = now
+                    updates.append(offline)
+                }
+            }
+        }
+
+        for state in updates {
+            upsertDevice(state)
+        }
     }
 
     public func handleSystemWake() {
@@ -290,6 +527,9 @@ public final class BatteryEngine: @unchecked Sendable {
         let newKey = state.dedupKey
         let (published, devices, alertEvent, devCb, alertCb) = lock.withLock {
             () -> (Bool, [BatteryDeviceState], LowBatteryAlertEvent?, (@Sendable ([BatteryDeviceState]) -> Void)?, (@Sendable (LowBatteryAlertEvent) -> Void)?) in
+            if state.reading.online != false {
+                lastSeenAtById[state.deviceId] = state.updatedAt
+            }
             if lastDedupById[state.deviceId] == newKey {
                 // Ignore timestamp-only ticks to prevent unnecessary UI redraws.
                 return (false, [], nil, nil, nil)
@@ -362,15 +602,7 @@ public final class BatteryEngine: @unchecked Sendable {
             )
             pTimer.setEventHandler { [weak self] in
                 guard let self else { return }
-                if let mac = ApplePowerSourceReader.readMacBookBattery() {
-                    self.upsertDevice(mac)
-                }
-                for acc in SystemAccessoryPowerSourceReader.readDevices() {
-                    self.upsertDevice(acc)
-                }
-                for bt in ClassicBluetoothIORegistryReader.readDevices() {
-                    self.upsertDevice(bt)
-                }
+                self.refreshSystemAndBluetoothSources()
                 self.refreshActiveHIDChannels()
             }
             pollTimer = pTimer
@@ -379,12 +611,15 @@ public final class BatteryEngine: @unchecked Sendable {
             bleTimer?.cancel()
             let bTimer = DispatchSource.makeTimerSource(queue: timerQueue)
             bTimer.schedule(
-                deadline: .now() + .seconds(240),
-                repeating: .seconds(240),
-                leeway: .seconds(30)
+                deadline: .now() + .seconds(45),
+                repeating: .seconds(45),
+                leeway: .seconds(5)
             )
             bTimer.setEventHandler { [weak self] in
-                self?.bleScanner.triggerScanWindow(duration: 6.0)
+                guard let self else { return }
+                self.bleScanner.updateKnownNames(PairedBluetoothAllowlist.readPairedNames())
+                self.bleScanner.triggerScanWindow(duration: 12.0)
+                self.expireStaleBLEReadings()
             }
             bleTimer = bTimer
             bTimer.resume()

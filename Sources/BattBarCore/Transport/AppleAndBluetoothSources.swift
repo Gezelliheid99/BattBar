@@ -1,8 +1,149 @@
 import CoreBluetooth
+import CryptoKit
 import Foundation
 import IOBluetooth
 import IOKit
 import IOKit.ps
+
+// MARK: - AirPods Identity & Grouping Helpers
+
+public enum AirPodsIdentity {
+    private static let caseSuffixes = ["充电盒", " charging case", " case", " - case", "-case"]
+
+    private static let airPodsProductIDs: Set<UInt16> = [
+        0x2002, 0x200F, 0x2013, 0x2019, 0x201B, // AirPods 1 / 2 / 3 / 4 / 4 ANC
+        0x200E, 0x2014, 0x2024, 0x2027,         // AirPods Pro 1 / 2 / 3
+        0x200A, 0x201F,                         // AirPods Max
+        0x2003, 0x200B, 0x200C, 0x2011, 0x2010, // Beats / Powerbeats
+        0x2005, 0x2006, 0x2009, 0x2017, 0x2012, 0x2016
+    ]
+
+    public static func stripCaseSuffix(_ rawName: String) -> String {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        for suffix in caseSuffixes {
+            if lower.hasSuffix(suffix.lowercased()), trimmed.count > suffix.count {
+                let end = trimmed.index(trimmed.endIndex, offsetBy: -suffix.count)
+                let stripped = String(trimmed[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !stripped.isEmpty {
+                    return stripped
+                }
+            }
+        }
+        return trimmed
+    }
+
+    public static func isAirPodsProductID(_ pid: UInt16) -> Bool {
+        airPodsProductIDs.contains(pid)
+    }
+
+    public static func isAirPodsOrBeats(vendorID: UInt16, productID: UInt16, name: String, part: String?) -> Bool {
+        if let part, ["left", "right", "case", "combined"].contains(part.lowercased()) {
+            return true
+        }
+        if vendorID == 0x004C && isAirPodsProductID(productID) {
+            return true
+        }
+        let lower = name.lowercased()
+        return lower.contains("airpods") || lower.contains("beats")
+    }
+
+    public static func deviceId(forName rawName: String) -> String {
+        let normalized = PairedBluetoothAllowlist.normalizedName(stripCaseSuffix(rawName))
+        guard !normalized.isEmpty else { return "bt:apple:airpods-01" }
+        let digest = SHA256.hash(data: Data(normalized.utf8))
+        let hash8 = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return "bt:apple:airpods:\(hash8)"
+    }
+
+    public static func anyCharging(_ values: Bool?...) -> Bool? {
+        let known = values.compactMap { $0 }
+        return known.isEmpty ? nil : known.contains(true)
+    }
+
+    public static func isLegacyAirPodsSplitDeviceId(_ id: String) -> Bool {
+        if id == "bt:apple:airpods-01" { return true }
+        return id.hasPrefix("bt:004c:") && (
+            id.hasSuffix(":case") ||
+            id.hasSuffix(":combined") ||
+            id.hasSuffix(":left") ||
+            id.hasSuffix(":right")
+        )
+    }
+}
+
+// MARK: - Event-Driven IOPowerSources Observer
+
+public final class IOPowerSourcesObserver: @unchecked Sendable {
+    private typealias AccNotificationCreateFn = @convention(c) (IOPowerSourceCallbackType, UnsafeMutableRawPointer?) -> Unmanaged<CFRunLoopSource>?
+
+    private final class CallbackBox: @unchecked Sendable {
+        let onChange: @Sendable () -> Void
+        init(onChange: @escaping @Sendable () -> Void) {
+            self.onChange = onChange
+        }
+    }
+
+    private static let createAccRunLoopSource: AccNotificationCreateFn? = {
+        guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
+              let sym = dlsym(handle, "IOPSAccNotificationCreateRunLoopSource") else {
+            return nil
+        }
+        return unsafeBitCast(sym, to: AccNotificationCreateFn.self)
+    }()
+
+    private static let callback: IOPowerSourceCallbackType = { context in
+        guard let context else { return }
+        let box = Unmanaged<CallbackBox>.fromOpaque(context).takeUnretainedValue()
+        box.onChange()
+    }
+
+    private let lock = NSLock()
+    private var standardSource: CFRunLoopSource?
+    private var accessorySource: CFRunLoopSource?
+    private var retainedBox: Unmanaged<CallbackBox>?
+
+    public init() {}
+
+    deinit {
+        stop()
+    }
+
+    public func start(onChange: @escaping @Sendable () -> Void) {
+        let (std, acc) = lock.withLock { () -> (CFRunLoopSource?, CFRunLoopSource?) in
+            guard standardSource == nil && accessorySource == nil else { return (nil, nil) }
+            let box = Unmanaged.passRetained(CallbackBox(onChange: onChange))
+            retainedBox = box
+            let ctx = box.toOpaque()
+            let s1 = IOPSNotificationCreateRunLoopSource(Self.callback, ctx)?.takeRetainedValue()
+            let s2 = Self.createAccRunLoopSource?(Self.callback, ctx)?.takeRetainedValue()
+            standardSource = s1
+            accessorySource = s2
+            if s1 == nil && s2 == nil {
+                box.release()
+                retainedBox = nil
+            }
+            return (s1, s2)
+        }
+        if let std { CFRunLoopAddSource(CFRunLoopGetMain(), std, .commonModes) }
+        if let acc { CFRunLoopAddSource(CFRunLoopGetMain(), acc, .commonModes) }
+    }
+
+    public func stop() {
+        let (std, acc, box) = lock.withLock { () -> (CFRunLoopSource?, CFRunLoopSource?, Unmanaged<CallbackBox>?) in
+            let s1 = standardSource
+            let s2 = accessorySource
+            let b = retainedBox
+            standardSource = nil
+            accessorySource = nil
+            retainedBox = nil
+            return (s1, s2, b)
+        }
+        if let std { CFRunLoopRemoveSource(CFRunLoopGetMain(), std, .commonModes) }
+        if let acc { CFRunLoopRemoveSource(CFRunLoopGetMain(), acc, .commonModes) }
+        box?.release()
+    }
+}
 
 // MARK: - MacBook Internal Battery (IOPowerSources)
 
@@ -87,11 +228,39 @@ public enum SystemAccessoryPowerSourceReader {
             return []
         }
 
-        var results: [BatteryDeviceState] = []
+        var descriptions: [[String: Any]] = []
         for ps in list {
-            guard let desc = IOPSGetPowerSourceDescription(blob, ps)?.takeUnretainedValue() as? [String: Any] else {
-                continue
+            if let desc = IOPSGetPowerSourceDescription(blob, ps)?.takeUnretainedValue() as? [String: Any] {
+                descriptions.append(desc)
             }
+        }
+        return parsePowerSourceDescriptions(descriptions)
+    }
+
+    private struct AirPodsGroupAccumulator {
+        var displayName: String
+        var hasNonCaseName: Bool
+        var vendorID: UInt16
+        var productID: UInt16
+        var leftPercent: Int?
+        var leftCharging: Bool?
+        var rightPercent: Int?
+        var rightCharging: Bool?
+        var casePercent: Int?
+        var caseCharging: Bool?
+        var combinedPercent: Int?
+        var combinedCharging: Bool?
+        var combinedFull: Bool?
+    }
+
+    /// Parses raw `IOPowerSources` description dictionaries, grouping AirPods/Beats parts
+    /// (`left`, `right`, `case`, `combined`) into a single `.earbuds` device state.
+    public static func parsePowerSourceDescriptions(_ descriptions: [[String: Any]], now: Date = Date()) -> [BatteryDeviceState] {
+        var nonAirPods: [BatteryDeviceState] = []
+        var airPodsGroups: [String: AirPodsGroupAccumulator] = [:]
+        var airPodsOrder: [String] = []
+
+        for desc in descriptions {
             let type = (desc[kIOPSTypeKey as String] as? String) ?? ""
             if type == (kIOPSInternalBatteryType as String) { continue }
 
@@ -114,12 +283,60 @@ public enum SystemAccessoryPowerSourceReader {
 
             let vid = (desc["Vendor ID"] as? NSNumber)?.uint16Value ?? 0
             let pid = (desc["Product ID"] as? NSNumber)?.uint16Value ?? 0
-            let part = (desc["Part Identifier"] as? String)?.lowercased()
+            let part = (desc["Part Identifier"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+            if AirPodsIdentity.isAirPodsOrBeats(vendorID: vid, productID: pid, name: name, part: part) {
+                let baseName = AirPodsIdentity.stripCaseSuffix(name)
+                let normalizedBase = PairedBluetoothAllowlist.normalizedName(baseName)
+                let groupKey: String
+                if !normalizedBase.isEmpty {
+                    groupKey = normalizedBase
+                } else if let gid = (desc["Group Identifier"] as? String)?.lowercased(), !gid.isEmpty {
+                    groupKey = gid
+                } else {
+                    groupKey = "airpods"
+                }
+
+                if airPodsGroups[groupKey] == nil {
+                    airPodsGroups[groupKey] = AirPodsGroupAccumulator(
+                        displayName: baseName.isEmpty ? name : baseName,
+                        hasNonCaseName: part != "case",
+                        vendorID: vid == 0 ? 0x004C : vid,
+                        productID: pid
+                    )
+                    airPodsOrder.append(groupKey)
+                }
+
+                var group = airPodsGroups[groupKey]!
+                if part != "case", !group.hasNonCaseName, !baseName.isEmpty {
+                    group.displayName = baseName
+                    group.hasNonCaseName = true
+                }
+                if group.vendorID == 0, vid != 0 { group.vendorID = vid }
+                if group.productID == 0, pid != 0 { group.productID = pid }
+
+                switch part {
+                case "left":
+                    group.leftPercent = percent
+                    group.leftCharging = charging
+                case "right":
+                    group.rightPercent = percent
+                    group.rightCharging = charging
+                case "case":
+                    group.casePercent = percent
+                    group.caseCharging = charging
+                default:
+                    group.combinedPercent = percent
+                    group.combinedCharging = charging
+                    group.combinedFull = isFull
+                }
+                airPodsGroups[groupKey] = group
+                continue
+            }
+
             let lower = name.lowercased()
             let category: DeviceCategory
-            if lower.contains("airpods") || lower.contains("beats") || part == "left" || part == "right" || part == "case" {
-                category = .earbuds
-            } else if lower.contains("mouse") {
+            if lower.contains("mouse") {
                 category = .mouse
             } else if lower.contains("trackpad") {
                 category = .trackpad
@@ -148,7 +365,7 @@ public enum SystemAccessoryPowerSourceReader {
                 deviceId = "bt:iops:\(slug)\(slot)"
             }
 
-            results.append(BatteryDeviceState(
+            nonAirPods.append(BatteryDeviceState(
                 deviceId: deviceId,
                 name: name,
                 category: category,
@@ -158,7 +375,47 @@ public enum SystemAccessoryPowerSourceReader {
                 reading: BatteryReading(percent: percent, charging: charging, full: isFull, online: true),
                 protocolId: "builtin.apple.iops-accessory",
                 protocolTier: .builtIn,
-                updatedAt: Date()
+                updatedAt: now
+            ))
+        }
+
+        var results = nonAirPods
+        for key in airPodsOrder {
+            guard let group = airPodsGroups[key] else { continue }
+            let hasEarbudPart = group.leftPercent != nil || group.rightPercent != nil || group.casePercent != nil
+            let earbuds: EarbudBattery? = hasEarbudPart
+                ? EarbudBattery(
+                    leftPercent: group.leftPercent,
+                    leftCharging: group.leftCharging,
+                    rightPercent: group.rightPercent,
+                    rightCharging: group.rightCharging,
+                    casePercent: group.casePercent,
+                    caseCharging: group.caseCharging,
+                    lidOpen: nil
+                )
+                : nil
+            let headlinePercent = earbuds?.lowestBudPercent ?? group.combinedPercent ?? earbuds?.casePercent
+            guard let headlinePercent else { continue }
+            let charging = AirPodsIdentity.anyCharging(
+                group.leftCharging,
+                group.rightCharging,
+                group.caseCharging,
+                group.combinedCharging
+            )
+            let isFull = (charging == true) ? false : group.combinedFull
+            let deviceId = AirPodsIdentity.deviceId(forName: group.displayName)
+            results.append(BatteryDeviceState(
+                deviceId: deviceId,
+                name: group.displayName,
+                category: .earbuds,
+                transport: .bluetooth,
+                vendorID: group.vendorID == 0 ? 0x004C : group.vendorID,
+                productID: group.productID == 0 ? nil : group.productID,
+                reading: BatteryReading(percent: headlinePercent, charging: charging, full: isFull, online: true),
+                earbuds: earbuds,
+                protocolId: "builtin.apple.iops-accessory",
+                protocolTier: .builtIn,
+                updatedAt: now
             ))
         }
         return results
@@ -231,20 +488,43 @@ public struct AirPodsParsedReading: Equatable, Sendable {
     public var modelID: UInt16?
     public var earbuds: EarbudBattery
 
+    public init(modelID: UInt16? = nil, earbuds: EarbudBattery) {
+        self.modelID = modelID
+        self.earbuds = earbuds
+    }
+
     public var deviceState: BatteryDeviceState {
+        makeDeviceState()
+    }
+
+    public func makeDeviceState(displayName: String? = nil, updatedAt: Date = Date()) -> BatteryDeviceState {
         let lowest = earbuds.lowestBudPercent ?? earbuds.casePercent
+        let resolvedName: String
+        let resolvedDeviceId: String
+        if let displayName, !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolvedName = displayName
+            resolvedDeviceId = AirPodsIdentity.deviceId(forName: displayName)
+        } else {
+            resolvedName = AirPodsAdvertisementParser.modelName(for: modelID) ?? "AirPods"
+            resolvedDeviceId = "bt:apple:airpods-01"
+        }
+        let charging = AirPodsIdentity.anyCharging(
+            earbuds.leftCharging,
+            earbuds.rightCharging,
+            earbuds.caseCharging
+        )
         return BatteryDeviceState(
-            deviceId: "bt:apple:airpods-01",
-            name: AirPodsAdvertisementParser.modelName(for: modelID) ?? "AirPods",
+            deviceId: resolvedDeviceId,
+            name: resolvedName,
             category: .earbuds,
             transport: .bluetooth,
             vendorID: 0x004C,
             productID: modelID,
-            reading: BatteryReading(percent: lowest, charging: earbuds.leftCharging == true || earbuds.rightCharging == true, online: true),
+            reading: BatteryReading(percent: lowest, charging: charging, online: true),
             earbuds: earbuds,
             protocolId: "builtin.apple.airpods-ble",
             protocolTier: .builtIn,
-            updatedAt: Date()
+            updatedAt: updatedAt
         )
     }
 }
@@ -359,7 +639,8 @@ public final class OnDemandBLEScanner: NSObject, CBCentralManagerDelegate, CBPer
     private var stopWorkItem: DispatchWorkItem?
     private var activePeripherals: [UUID: CBPeripheral] = [:]
     private var knownNames: [String: String] = [:]
-    private var scanWindowSeconds: TimeInterval = 6.0
+    private var scanWindowSeconds: TimeInterval = 12.0
+    private var isScanning: Bool = false
     private var onDeviceUpdated: (@Sendable (BatteryDeviceState) -> Void)?
 
     public init(onDeviceUpdated: (@Sendable (BatteryDeviceState) -> Void)? = nil) {
@@ -375,19 +656,19 @@ public final class OnDemandBLEScanner: NSObject, CBCentralManagerDelegate, CBPer
         queue.async { self.knownNames = names }
     }
 
-    /// Triggers an on-demand 5–8s BLE scan window. Allows `.notDetermined` only inside a `.app` bundle
+    /// Triggers an on-demand 5–15s BLE scan window. Allows `.notDetermined` only inside a `.app` bundle
     /// so macOS can show the one-time Bluetooth permission prompt.
-    public func triggerScanWindow(duration: TimeInterval = 6.0) {
+    public func triggerScanWindow(duration: TimeInterval = 12.0) {
         let auth = CBCentralManager.authorization
         let canPrompt = (auth == .notDetermined && Bundle.main.bundleURL.path.hasSuffix(".app"))
         guard auth == .allowedAlways || canPrompt else { return }
-        let clamped = min(8.0, max(5.0, duration))
+        let clamped = min(15.0, max(5.0, duration))
         queue.async {
             self.scanWindowSeconds = clamped
             if self.central == nil {
                 self.central = CBCentralManager(delegate: self, queue: self.queue, options: [CBCentralManagerOptionShowPowerAlertKey: false])
             } else if self.central?.state == .poweredOn {
-                self.beginScan()
+                self.beginScan(extend: true)
             }
         }
     }
@@ -397,16 +678,22 @@ public final class OnDemandBLEScanner: NSObject, CBCentralManagerDelegate, CBPer
             self.stopWorkItem?.cancel()
             self.stopWorkItem = nil
             self.central?.stopScan()
+            self.isScanning = false
         }
     }
 
-    private func beginScan() {
+    private func beginScan(extend: Bool = true) {
         guard let central, central.state == .poweredOn else { return }
+        if !isScanning {
+            central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+            isScanning = true
+        } else if !extend {
+            return
+        }
         stopWorkItem?.cancel()
-        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
-
         let item = DispatchWorkItem { [weak self] in
             self?.central?.stopScan()
+            self?.isScanning = false
             self?.stopWorkItem = nil
         }
         stopWorkItem = item
@@ -415,7 +702,11 @@ public final class OnDemandBLEScanner: NSObject, CBCentralManagerDelegate, CBPer
 
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
-            beginScan()
+            beginScan(extend: true)
+        } else {
+            isScanning = false
+            stopWorkItem?.cancel()
+            stopWorkItem = nil
         }
     }
 
@@ -427,12 +718,11 @@ public final class OnDemandBLEScanner: NSObject, CBCentralManagerDelegate, CBPer
     ) {
         if let mfg = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
            let parsed = AirPodsAdvertisementParser.parse(mfg) {
-            let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name
+            let advName = peripheral.name ?? (advertisementData[CBAdvertisementDataLocalNameKey] as? String)
             guard let advName, !advName.isEmpty else { return }
             let key = PairedBluetoothAllowlist.normalizedName(advName)
             guard let displayName = knownNames[key] else { return }
-            var state = parsed.deviceState
-            state.name = displayName
+            let state = parsed.makeDeviceState(displayName: displayName, updatedAt: Date())
             onDeviceUpdated?(state)
             return
         }

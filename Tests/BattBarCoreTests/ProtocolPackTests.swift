@@ -288,4 +288,63 @@ enum ProtocolPackTests {
         try expectEqual(parsedClose?.earbuds.rightPercent, 70)
         try expectEqual(parsedClose?.earbuds.lidOpen, false)
     }
+
+    static func systemAccessoryGroupsAirPodsCaseAndCombined() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let descriptions: [[String: Any]] = [
+            [
+                "Type": "Accessory Battery",
+                "Name": "ฅ˙Ⱉ˙ฅ充电盒",
+                "Current Capacity": 70,
+                "Max Capacity": 100,
+                "Is Charging": true,
+                "Power Source State": "Battery Power",
+                "Vendor ID": 0x004C,
+                "Product ID": 0x201B,
+                "Part Identifier": "Case"
+            ],
+            [
+                "Type": "Accessory Battery",
+                "Name": "ฅ˙Ⱉ˙ฅ",
+                "Current Capacity": 99,
+                "Max Capacity": 100,
+                "Is Charging": false,
+                "Power Source State": "Battery Power",
+                "Vendor ID": 0x004C,
+                "Product ID": 0x201B,
+                "Part Identifier": "Combined"
+            ]
+        ]
+
+        let devices = SystemAccessoryPowerSourceReader.parsePowerSourceDescriptions(descriptions, now: now)
+        try expectEqual(devices.count, 1, "AirPods case and combined entries must merge into one device")
+        let airpods = devices[0]
+        try expectEqual(airpods.name, "ฅ˙Ⱉ˙ฅ")
+        try expectEqual(airpods.category, .earbuds)
+        try expectEqual(airpods.deviceId, AirPodsIdentity.deviceId(forName: "ฅ˙Ⱉ˙ฅ"))
+        try expectEqual(airpods.reading.percent, 99)
+        try expectEqual(airpods.reading.charging, true)
+        try expectEqual(airpods.earbuds?.casePercent, 70)
+        try expectEqual(airpods.earbuds?.caseCharging, true)
+    }
+
+    static func airPodsCaseOnlyChargingSetsReadingCharging() throws {
+        let reading = AirPodsParsedReading(
+            modelID: 0x1B20,
+            earbuds: EarbudBattery(
+                leftPercent: 100,
+                leftCharging: false,
+                rightPercent: 99,
+                rightCharging: false,
+                casePercent: 70,
+                caseCharging: true,
+                lidOpen: false
+            )
+        )
+        let state = reading.makeDeviceState(displayName: "ฅ˙Ⱉ˙ฅ")
+        try expectEqual(state.reading.charging, true)
+        try expectEqual(state.earbuds?.caseCharging, true)
+        try expectEqual(state.deviceId, AirPodsIdentity.deviceId(forName: "ฅ˙Ⱉ˙ฅ"))
+        try expectEqual(state.reading.percent, 99)
+    }
 }

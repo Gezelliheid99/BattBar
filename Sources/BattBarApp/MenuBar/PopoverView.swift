@@ -318,7 +318,7 @@ private struct PopoverDeviceRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var isOnline: Bool { device.reading.online != false }
-    private var isCharging: Bool { device.reading.charging == true }
+    private var isCharging: Bool { isOnline && device.reading.charging == true }
     private var percent: Int? { device.displayPercent }
 
     private var barColor: Color {
@@ -328,15 +328,20 @@ private struct PopoverDeviceRow: View {
         return Color(nsColor: .systemGreen)
     }
 
+    private var hasEarbudColumns: Bool {
+        guard isOnline, let earbuds = device.earbuds else { return false }
+        return earbuds.leftPercent != nil || earbuds.rightPercent != nil || earbuds.casePercent != nil
+    }
+
     private var iconBackground: Color {
         if isLow { return Color(nsColor: .systemRed).opacity(0.13) }
-        if isCharging { return Color(nsColor: .systemGreen).opacity(0.15) }
+        if isCharging && !hasEarbudColumns { return Color(nsColor: .systemGreen).opacity(0.15) }
         return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
     }
 
     private var iconForeground: Color {
         if isLow { return Color(nsColor: .systemRed) }
-        if isCharging { return Color(nsColor: .systemGreen) }
+        if isCharging && !hasEarbudColumns { return Color(nsColor: .systemGreen) }
         return HarborPanelInk.title
     }
 
@@ -355,26 +360,31 @@ private struct PopoverDeviceRow: View {
                         .frame(width: 24, height: 24)
                         .background(iconBackground, in: RoundedRectangle(cornerRadius: 7))
 
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text(displayName)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(HarborPanelInk.title)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let earbuds = device.earbuds, isOnline {
-                            earbudTriSlot(earbuds)
-                        }
-                    }
+                    Text(displayName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(HarborPanelInk.title)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
 
                     Spacer(minLength: 4)
 
-                    HStack(spacing: 6) {
-                        miniProgressBar
-                        percentReadout
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(HarborPanelInk.muted)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    if let earbuds = device.earbuds, hasEarbudColumns {
+                        HStack(spacing: 6) {
+                            earbudTriColumns(earbuds)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(HarborPanelInk.muted)
+                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            miniProgressBar
+                            percentReadout
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(HarborPanelInk.muted)
+                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -391,16 +401,69 @@ private struct PopoverDeviceRow: View {
         .opacity(isOnline ? 1.0 : 0.56)
     }
 
-    private func earbudTriSlot(_ earbuds: EarbudBattery) -> some View {
-        HStack(spacing: 6) {
-            Text("左 \(earbuds.leftPercent.map { "\($0)%" } ?? "--")")
-            Text("·")
-            Text("右 \(earbuds.rightPercent.map { "\($0)%" } ?? "--")")
-            Text("·")
-            Text("盒 \(earbuds.casePercent.map { "\($0)%" } ?? "--")")
+    private func earbudTriColumns(_ earbuds: EarbudBattery) -> some View {
+        var slots: [(label: String, percent: Int?, charging: Bool?)] = []
+        if earbuds.leftPercent != nil || earbuds.rightPercent != nil {
+            slots.append(("L", earbuds.leftPercent, earbuds.leftCharging))
+            slots.append(("R", earbuds.rightPercent, earbuds.rightCharging))
         }
-        .font(.system(size: 10.5).monospacedDigit())
-        .foregroundStyle(HarborPanelInk.muted)
+        if earbuds.casePercent != nil {
+            slots.append(("盒", earbuds.casePercent, earbuds.caseCharging))
+        }
+
+        return HStack(spacing: 8) {
+            ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
+                earbudMiniColumn(label: slot.label, percent: slot.percent, charging: slot.charging)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func earbudMiniColumn(label: String, percent: Int?, charging: Bool?) -> some View {
+        let slotCharging = isOnline && charging == true
+        let ratio = max(0, min(1, Double(percent ?? 0) / 100.0))
+        let fill: Color = {
+            if slotCharging { return Color(nsColor: .systemGreen) }
+            guard let percent else { return HarborPanelInk.muted }
+            if percent < 20 { return Color(nsColor: .systemRed) }
+            if percent < 40 { return Color(nsColor: .systemOrange) }
+            return Color(nsColor: .systemGreen)
+        }()
+
+        return VStack(alignment: .trailing, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 0.5) {
+                Text(percent.map(String.init) ?? "--")
+                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(HarborPanelInk.title)
+                if percent != nil {
+                    Text("%")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(HarborPanelInk.muted)
+                }
+            }
+            .lineLimit(1)
+
+            HStack(spacing: 2) {
+                Text(label)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(HarborPanelInk.muted)
+                if slotCharging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(Color(nsColor: .systemGreen))
+                }
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(HarborPanelInk.track)
+                        .frame(width: 18, height: 3)
+                    Capsule()
+                        .fill(fill)
+                        .frame(width: 18 * ratio, height: 3)
+                }
+            }
+            .lineLimit(1)
+        }
+        .frame(width: 44, alignment: .trailing)
     }
 
     private var miniProgressBar: some View {
@@ -434,6 +497,8 @@ private struct PopoverDeviceRow: View {
             .foregroundStyle(
                 isLow ? Color(nsColor: .systemRed) : (isCharging ? Color(nsColor: .systemGreen) : HarborPanelInk.title)
             )
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .frame(minWidth: 36, alignment: .trailing)
         } else {
             Text("读取中…")

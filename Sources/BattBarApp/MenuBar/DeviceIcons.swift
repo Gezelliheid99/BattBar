@@ -60,9 +60,15 @@ enum DeviceIcons {
     static func tooltipText(for device: BatteryDeviceState, displayName: String) -> String {
         if let earbuds = device.earbuds, device.reading.online != false {
             var parts: [String] = []
-            if let l = earbuds.leftPercent { parts.append("左 \(l)%") }
-            if let r = earbuds.rightPercent { parts.append("右 \(r)%") }
-            if let c = earbuds.casePercent { parts.append("盒 \(c)%") }
+            if let l = earbuds.leftPercent {
+                parts.append("左 \(l)%\(earbuds.leftCharging == true ? "⚡" : "")")
+            }
+            if let r = earbuds.rightPercent {
+                parts.append("右 \(r)%\(earbuds.rightCharging == true ? "⚡" : "")")
+            }
+            if let c = earbuds.casePercent {
+                parts.append("盒 \(c)%\(earbuds.caseCharging == true ? "⚡" : "")")
+            }
             if !parts.isEmpty {
                 return "\(displayName)：\(parts.joined(separator: " · "))"
             }

@@ -103,4 +103,119 @@ enum EngineAndIPCTests {
 
         try expect(StableDeviceID.parseVidPid("invalid") == nil)
     }
+
+    static func engineMergesAirPodsSourcesAndMarksOfflineOnDisconnectAndExpiry() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ConfigStore(configURL: dir.appendingPathComponent("config.json"))
+        let engine = BatteryEngine(
+            configStore: store,
+            probeIPC: ProbeIPC(lockDirectoryURL: dir.appendingPathComponent("locks")),
+            bundledProtocolsDirectory: dir,
+            userProtocolsDirectory: dir,
+            bleFreshnessSeconds: 60
+        )
+
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        let airPodsId = AirPodsIdentity.deviceId(forName: "ฅ˙Ⱉ˙ฅ")
+        let iopsDescriptions: [[String: Any]] = [
+            [
+                "Type": "Accessory Battery",
+                "Name": "ฅ˙Ⱉ˙ฅ充电盒",
+                "Current Capacity": 70,
+                "Max Capacity": 100,
+                "Is Charging": false,
+                "Power Source State": "Battery Power",
+                "Vendor ID": 0x004C,
+                "Product ID": 0x201B,
+                "Part Identifier": "Case"
+            ],
+            [
+                "Type": "Accessory Battery",
+                "Name": "ฅ˙Ⱉ˙ฅ",
+                "Current Capacity": 99,
+                "Max Capacity": 100,
+                "Is Charging": true,
+                "Power Source State": "Battery Power",
+                "Vendor ID": 0x004C,
+                "Product ID": 0x201B,
+                "Part Identifier": "Combined"
+            ],
+            [
+                "Type": "Accessory Battery",
+                "Name": "Magic Keyboard",
+                "Current Capacity": 88,
+                "Max Capacity": 100,
+                "Is Charging": false,
+                "Power Source State": "Battery Power",
+                "Vendor ID": 0x05AC,
+                "Product ID": 0x029C
+            ]
+        ]
+        let iopsDevices = SystemAccessoryPowerSourceReader.parsePowerSourceDescriptions(iopsDescriptions, now: t0)
+        engine.ingestSystemAccessorySnapshot(iopsDevices, now: t0)
+
+        let classicBT = BatteryDeviceState(
+            deviceId: "bt:046d:b034",
+            name: "MX Master 3S",
+            category: .mouse,
+            transport: .bluetooth,
+            vendorID: 0x046D,
+            productID: 0xB034,
+            reading: BatteryReading(percent: 62, online: true),
+            protocolId: "builtin.bt.ioregistry",
+            protocolTier: .builtIn,
+            updatedAt: t0
+        )
+        engine.ingestClassicBluetoothSnapshot([classicBT], now: t0)
+
+        // Newer BLE advertisement reports case charging = true
+        let bleReading = AirPodsParsedReading(
+            modelID: 0x1B20,
+            earbuds: EarbudBattery(
+                leftPercent: 100,
+                leftCharging: false,
+                rightPercent: 99,
+                rightCharging: false,
+                casePercent: 70,
+                caseCharging: true,
+                lidOpen: false
+            )
+        ).makeDeviceState(displayName: "ฅ˙Ⱉ˙ฅ", updatedAt: t0.addingTimeInterval(10))
+        engine.handleBLEAirPodsUpdate(bleReading)
+
+        let merged = engine.currentDevices.first { $0.deviceId == airPodsId }
+        try expectEqual(engine.currentDevices.filter { $0.category == .earbuds }.count, 1)
+        try expectEqual(merged?.reading.online, true)
+        try expectEqual(merged?.reading.charging, true)
+        try expectEqual(merged?.earbuds?.casePercent, 70)
+        try expectEqual(merged?.earbuds?.caseCharging, true)
+        try expectEqual(merged?.protocolId, "builtin.apple.airpods-merged")
+
+        // Deduped identical BLE update at t0 + 50 must still refresh lastSeen
+        var bleRepeat = bleReading
+        bleRepeat.updatedAt = t0.addingTimeInterval(50)
+        engine.handleBLEAirPodsUpdate(bleRepeat)
+
+        // Disconnect IOPS + Classic BT snapshots at t0 + 55
+        engine.ingestSystemAccessorySnapshot([], now: t0.addingTimeInterval(55))
+        engine.ingestClassicBluetoothSnapshot([], now: t0.addingTimeInterval(55))
+
+        let magicAfterDisconnect = engine.currentDevices.first { $0.name == "Magic Keyboard" }
+        try expectEqual(magicAfterDisconnect?.reading.online, false)
+        let classicAfterDisconnect = engine.currentDevices.first { $0.deviceId == "bt:046d:b034" }
+        try expectEqual(classicAfterDisconnect?.reading.online, false)
+
+        // At t0 + 90 (40s after deduped BLE repeat), AirPods stay online
+        engine.expireStaleBLEReadings(now: t0.addingTimeInterval(90))
+        let stillFresh = engine.currentDevices.first { $0.deviceId == airPodsId }
+        try expectEqual(stillFresh?.reading.online, true)
+
+        // At t0 + 120 (70s after deduped BLE repeat > 60s window), AirPods mark offline & clear charging
+        engine.expireStaleBLEReadings(now: t0.addingTimeInterval(120))
+        let expired = engine.currentDevices.first { $0.deviceId == airPodsId }
+        try expectEqual(expired?.reading.online, false)
+        try expectEqual(expired?.reading.charging, nil)
+        try expectEqual(expired?.earbuds?.caseCharging, nil)
+    }
 }

@@ -57,6 +57,7 @@ final class AppViewModel {
     private var toastTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var refreshAnimTask: Task<Void, Never>?
+    private var lastPopoverRefreshAt: Date = .distantPast
 
     init(engine: BatteryEngine? = nil) {
         let resolvedEngine = engine ?? BatteryEngine(
@@ -215,6 +216,13 @@ final class AppViewModel {
             try? await Task.sleep(for: .milliseconds(720))
             self?.isRefreshing = false
         }
+    }
+
+    func refreshOnPopoverOpen() {
+        let now = Date()
+        guard now.timeIntervalSince(lastPopoverRefreshAt) >= 5.0 else { return }
+        lastPopoverRefreshAt = now
+        engine.refreshLightweight()
     }
 
     func handleSystemWake() {
@@ -579,10 +587,39 @@ final class AppViewModel {
     }
 
     private func reconcileDeviceLanesIfNeeded() {
-        let assigned = Set(config.menuBar.lanes.allIds)
+        let activeIds = Set(devices.map(\.deviceId))
         var changed = false
+
+        let legacyInShown = config.menuBar.lanes.shown.contains { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+        let legacyInPopover = config.menuBar.lanes.popover.contains { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+        let legacyInHidden = config.menuBar.lanes.hidden.contains { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+        let hasDeadLegacy = legacyInShown || legacyInPopover || legacyInHidden
+
+        if hasDeadLegacy {
+            let oldShownCount = config.menuBar.lanes.shown.count
+            let oldPopoverCount = config.menuBar.lanes.popover.count
+            let oldHiddenCount = config.menuBar.lanes.hidden.count
+            config.menuBar.lanes.shown.removeAll { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+            config.menuBar.lanes.popover.removeAll { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+            config.menuBar.lanes.hidden.removeAll { AirPodsIdentity.isLegacyAirPodsSplitDeviceId($0) && !activeIds.contains($0) }
+            if config.menuBar.lanes.shown.count != oldShownCount ||
+                config.menuBar.lanes.popover.count != oldPopoverCount ||
+                config.menuBar.lanes.hidden.count != oldHiddenCount {
+                changed = true
+            }
+        }
+
+        let assigned = Set(config.menuBar.lanes.allIds)
         for device in devices where !assigned.contains(device.deviceId) {
-            if config.menuBar.lanes.shown.count < 2 && device.transport == .usb24g {
+            if device.deviceId.hasPrefix("bt:apple:airpods:"), hasDeadLegacy {
+                if legacyInShown {
+                    config.menuBar.lanes.shown.append(device.deviceId)
+                } else if legacyInPopover {
+                    config.menuBar.lanes.popover.append(device.deviceId)
+                } else {
+                    config.menuBar.lanes.hidden.append(device.deviceId)
+                }
+            } else if config.menuBar.lanes.shown.count < 2 && device.transport == .usb24g {
                 config.menuBar.lanes.shown.append(device.deviceId)
             } else {
                 config.menuBar.lanes.popover.append(device.deviceId)

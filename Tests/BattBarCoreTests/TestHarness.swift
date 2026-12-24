@@ -58,12 +58,15 @@ struct BattBarCoreTestsRunner {
             ("ProtocolPackTests.protocolPackMatchesAnyPIDWithoutUsagePage", ProtocolPackTests.protocolPackMatchesAnyPIDWithoutUsagePage),
             ("ProtocolPackTests.hidReportMatcherParsesDescriptorShapes", ProtocolPackTests.hidReportMatcherParsesDescriptorShapes),
             ("ProtocolPackTests.airPodsOpenAndCloseAdvertisements", ProtocolPackTests.airPodsOpenAndCloseAdvertisements),
+            ("ProtocolPackTests.systemAccessoryGroupsAirPodsCaseAndCombined", ProtocolPackTests.systemAccessoryGroupsAirPodsCaseAndCombined),
+            ("ProtocolPackTests.airPodsCaseOnlyChargingSetsReadingCharging", ProtocolPackTests.airPodsCaseOnlyChargingSetsReadingCharging),
             ("ProtocolPackTests.pairedBluetoothAllowlistNormalizedName", ProtocolPackTests.pairedBluetoothAllowlistNormalizedName),
             // EngineAndIPCTests
             ("EngineAndIPCTests.engineDeduplicatesTimestampOnlyUpdates", EngineAndIPCTests.engineDeduplicatesTimestampOnlyUpdates),
             ("EngineAndIPCTests.lowBatteryAlertRules", EngineAndIPCTests.lowBatteryAlertRules),
             ("EngineAndIPCTests.probeIPCLockfileLifecycle", EngineAndIPCTests.probeIPCLockfileLifecycle),
-            ("EngineAndIPCTests.stableDeviceIDParsing", EngineAndIPCTests.stableDeviceIDParsing)
+            ("EngineAndIPCTests.stableDeviceIDParsing", EngineAndIPCTests.stableDeviceIDParsing),
+            ("EngineAndIPCTests.engineMergesAirPodsSourcesAndMarksOfflineOnDisconnectAndExpiry", EngineAndIPCTests.engineMergesAirPodsSourcesAndMarksOfflineOnDisconnectAndExpiry)
         ]
 
         var passed = 0

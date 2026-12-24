@@ -41,7 +41,7 @@ private struct MenuBarDeviceChip: View {
     let isReconnecting: Bool
 
     private var isOnline: Bool { device.reading.online != false }
-    private var isCharging: Bool { device.reading.charging == true }
+    private var isCharging: Bool { isOnline && device.reading.charging == true }
     private var percent: Int? { device.displayPercent }
 
     private var percentText: String {

@@ -254,6 +254,19 @@ func runList(args: [String]) throws {
             protocolId: mac.protocolId
         ))
     }
+    for acc in SystemAccessoryPowerSourceReader.readDevices() {
+        appleBT.append(AppleBTListEntry(
+            deviceId: acc.deviceId,
+            name: acc.name,
+            category: acc.category.rawValue,
+            transport: acc.transport.rawValue,
+            vidPid: acc.vidPidHex,
+            percent: acc.reading.percent,
+            charging: acc.reading.charging,
+            full: acc.reading.full,
+            protocolId: acc.protocolId
+        ))
+    }
     for bt in ClassicBluetoothIORegistryReader.readDevices() {
         appleBT.append(AppleBTListEntry(
             deviceId: bt.deviceId,

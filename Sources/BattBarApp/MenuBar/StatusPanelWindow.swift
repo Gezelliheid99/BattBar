@@ -313,6 +313,7 @@ final class StatusPanelController: NSWindowController, NSWindowDelegate {
         guard !isShown else { return }
         if hideWorkItem != nil { finishHiding() }
         viewModel.refreshPermissionStatus()
+        viewModel.refreshOnPopoverOpen()
         hostingController.rootView = makePopoverView()
         hostingView.layoutSubtreeIfNeeded()
         guard let frame = anchoredFrame(relativeTo: button) else { return }
