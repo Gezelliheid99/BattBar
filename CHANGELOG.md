@@ -2,6 +2,12 @@
 
 All notable changes to BattBar will be documented in this file.
 
+## [0.1.2] - 2026-12-24
+
+### Changed
+- fix(airpods): merge multi-source readings, show case charging, and refine tri-column UI
+- docs(contributing): document macOS SDK compile-time compatibility rule
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed
