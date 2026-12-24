@@ -7,6 +7,11 @@
 - macOS 14.0+
 - Swift 6.0+（仅需 Command Line Tools，不需要完整 Xcode）
 
+### macOS SDK 兼容规范
+
+- 凡引用高于 `LSMinimumSystemVersion`（macOS 14）的新增 AppKit / SwiftUI 符号（例如 macOS 26 的 `NSGlassEffectView`），除运行时 `#available(...)` 检查外，**必须**同时提供编译期兼容兜底（如 `#if compiler(>=6.2)` 配 `NSClassFromString` 回退）。
+- 确保 macOS 15 SDK 环境（含开源贡献者与 GitHub Actions runner）可直接编译通过。
+
 ## 本地构建与验证
 
 ```bash
